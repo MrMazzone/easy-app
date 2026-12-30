@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<!-- Made with Easy App - https://easy-app.joemazzone.net/ -->
+<!-- This file is rewritten every time your program runs. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Easy App</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --blue: #07649E; --ink: #1d2733; --line: #aab4bf; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; color: var(--ink);
+         font: 12pt/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  .box { display: flex; flex-direction: column; min-width: 0; }
+  .grid { display: grid; align-items: center; max-width: 100%; }
+  [data-widget] { max-width: 100%; }
+  [data-widget].off { display: none !important; }
+  button, input, select, textarea { font: inherit; }
+  .label { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .label.filled { padding: 4px 10px; border-radius: 6px; }
+  .label img, .button img { display: block; margin: 0 auto; max-width: 100%; object-fit: contain; }
+  .button { color: #fff; background: var(--blue); border: 0; border-radius: 8px; padding: 8px 16px;
+            font-weight: 600; cursor: pointer; white-space: pre-wrap; }
+  .button.picture { padding: 4px; background: transparent; color: inherit; }
+  .button:hover:enabled { filter: brightness(1.12); }
+  .button:active:enabled { transform: translateY(1px); }
+  .field { color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+  input.field, select.field { width: 220px; }
+  select.dropdown { width: auto; }
+  textarea.field { width: 360px; height: 160px; }
+  select.list { height: 180px; padding: 4px; }
+  select.list option { padding: 4px 8px; border-radius: 4px; }
+  .choice { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .choice input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--blue); }
+  .radios { display: flex; flex-direction: column; gap: 6px; }
+  .slider { display: flex; align-items: center; gap: 10px; width: 260px; }
+  .slider input { flex: 1; min-width: 0; margin: 0; accent-color: var(--blue); }
+  .slider output { min-width: 2.5em; text-align: right; font-variant-numeric: tabular-nums; }
+  .slider.vertical { flex-direction: column; width: auto; height: 220px; }
+  .slider.vertical input { writing-mode: vertical-lr; direction: rtl; min-height: 0; }
+  .slider.vertical output { text-align: center; }
+  .canvas { display: block; flex: none; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+  :disabled { cursor: not-allowed; }
+  .button:disabled, .field:disabled, .choice:has(:disabled), .slider:has(:disabled) { opacity: .5; }
+  :focus-visible { outline: 3px solid #5bb1e6; outline-offset: 2px; }
+  dialog { width: min(420px, calc(100vw - 32px)); padding: 20px; border: 0; border-radius: 12px; color: var(--ink);
+           background: #fff; box-shadow: 0 12px 40px rgba(0,0,0,.35); font-size: 12pt; }
+  dialog::backdrop { background: rgba(15,25,35,.45); }
+  dialog h2 { margin: 0 0 8px; font-size: 14pt; line-height: 1.3; }
+  dialog p { margin: 0 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  dialog.warning { border-top: 6px solid #e0a100; }
+  dialog.error { border-top: 6px solid #E32636; }
+  dialog input { width: 100% !important; }
+  dialog .problem { min-height: 1.4em; margin: 6px 0 8px; color: #b3131f; font-size: 11pt; }
+  dialog .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  dialog .second { color: var(--ink); background: #e3e8ed; }
+  #offline { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px;
+             color: #fff; background: var(--ink); font-size: 11pt; box-shadow: 0 2px 10px rgba(0,0,0,.3); }
+</style>
+</head>
+<body>
+<main id="app" class="box"></main>
+<div id="offline" role="status" hidden>Your program is not running. Run it again to use this app.</div>
+<script type="application/json" id="easy-app-data">__EASY_APP_DATA__</script>
+<script>
+(function () {
+  "use strict";
+  const NS = "http://www.w3.org/2000/svg";
+  const DATA = JSON.parse(document.getElementById("easy-app-data").textContent);
+  const CFG = DATA.config;
+  const APP = 0;             // the target number of events set up for the whole app
+  const $ = (id) => document.getElementById(id);
+
+  let scene = { run: null, events: [], images: {}, app: {} };
+  let live = false;
+  const boxes = new Map();   // app or frame id -> { node, grid, app or frame settings }
+  const widgets = new Map(); // widget id -> { data, node, rev, ... }
+  const boards = new Map();  // canvas id -> { node, background, layer, shapes, nodes, topId }
+  const shapeBoards = new Map(); // shape id -> its board
+  const imageSizes = {};     // image id -> [width, height]
+  const imageLoads = {};     // image id -> Promise
+  const dialogs = new Map(); // token -> dialog element
+
+  function el(tag, attrs) {
+    const node = document.createElementNS(NS, tag);
+    for (const key in attrs) {
+      if (attrs[key] !== null && attrs[key] !== undefined) node.setAttribute(key, attrs[key]);
+    }
+    return node;
+  }
+
+  // ---------- Drawing ----------
+
+  function strokeAttrs(s) {
+    const on = s.stroke && s.stroke !== "none" && s.strokeWidth > 0;
+    return {
+      stroke: on ? s.stroke : "none",
+      "stroke-width": on ? s.strokeWidth : null,
+      "stroke-dasharray": on && s.dash ? s.dash.join(" ") : null,
+    };
+  }
+
+  function arcPath(s) {
+    const { cx, cy, rx, ry, start, extent } = s;
+    if (extent === 0 || rx <= 0 || ry <= 0) return null;
+    if (Math.abs(extent) >= 360) {
+      return `M ${cx - rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx + rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx - rx} ${cy} Z`;
+    }
+    // Like Tkinter: angles start at 3 o'clock and positive sweeps go counterclockwise.
+    const at = (deg) => [cx + rx * Math.cos(deg * Math.PI / 180), cy - ry * Math.sin(deg * Math.PI / 180)];
+    const [x1, y1] = at(start), [x2, y2] = at(start + extent);
+    const large = Math.abs(extent) > 180 ? 1 : 0, sweep = extent > 0 ? 0 : 1;
+    const curve = `A ${rx} ${ry} 0 ${large} ${sweep} ${x2} ${y2}`;
+    if (s.style === "pieslice") return `M ${cx} ${cy} L ${x1} ${y1} ${curve} Z`;
+    if (s.style === "chord") return `M ${x1} ${y1} ${curve} Z`;
+    return `M ${x1} ${y1} ${curve}`;
+  }
+
+  function arrowHead(tip, from, size) {
+    // Returns [arrow polygon points, where the line should stop].
+    const dx = tip[0] - from[0], dy = tip[1] - from[1];
+    const len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+    const back = Math.min(size, len);
+    const base = [tip[0] - ux * back, tip[1] - uy * back];
+    const half = size * 0.45;
+    const pts = [tip, [base[0] - uy * half, base[1] + ux * half], [base[0] + uy * half, base[1] - ux * half]];
+    return [pts.map((p) => p.join(",")).join(" "), base];
+  }
+
+  function buildLine(s, g) {
+    const pts = [];
+    for (let i = 0; i + 1 < s.points.length; i += 2) pts.push([s.points[i], s.points[i + 1]]);
+    if (pts.length < 2) return;
+    const size = Math.max(10, s.width * 3);
+    const heads = [];
+    if (s.arrowEnd) {
+      const [poly, base] = arrowHead(pts[pts.length - 1], pts[pts.length - 2], size);
+      heads.push(poly); pts[pts.length - 1] = base;
+    }
+    if (s.arrowStart) {
+      const [poly, base] = arrowHead(pts[0], pts[1], size);
+      heads.push(poly); pts[0] = base;
+    }
+    const round = s.style !== "cut";
+    g.append(el("polyline", {
+      points: pts.map((p) => p.join(",")).join(" "), fill: "none", stroke: s.color, "stroke-width": s.width,
+      "stroke-linecap": round ? "round" : "butt", "stroke-linejoin": round ? "round" : "bevel",
+      "stroke-dasharray": s.dash ? s.dash.join(" ") : null,
+    }));
+    for (const poly of heads) g.append(el("polygon", { points: poly, fill: s.color }));
+  }
+
+  function buildText(s, g) {
+    const decorations = [s.underline && "underline", s.strike && "line-through"].filter(Boolean).join(" ");
+    const text = el("text", {
+      x: s.x, y: s.y, fill: s.color, "font-family": s.font,
+      "font-size": s.size < 0 ? -s.size + "px" : s.size + "pt",
+      "font-weight": s.bold ? "bold" : null, "font-style": s.italic ? "italic" : null,
+      "text-decoration": decorations || null, "text-anchor": "middle", "dominant-baseline": "central",
+      style: "white-space: pre",
+    });
+    const lines = String(s.text).split("\n");
+    if (lines.length === 1) {
+      text.textContent = lines[0];
+    } else {
+      lines.forEach((line, i) => {
+        const span = el("tspan", { x: s.x, dy: i === 0 ? -(lines.length - 1) * 0.6 + "em" : "1.2em" });
+        span.textContent = line;
+        text.append(span);
+      });
+    }
+    g.append(text);
+  }
+
+  function transformOf(s) {
+    const transform = [];
+    if (s.offset[0] || s.offset[1]) transform.push(`translate(${s.offset[0]} ${s.offset[1]})`);
+    if (s.angle) transform.push(`rotate(${s.angle} ${s.anchor[0]} ${s.anchor[1]})`);
+    return transform.join(" ");
+  }
+
+  function build(s, images) {
+    const g = el("g", { "data-id": s.id, transform: transformOf(s) || null, display: s.visible ? null : "none" });
+    if (s.kind === "polygon") {
+      const points = [];
+      for (let i = 0; i + 1 < s.points.length; i += 2) points.push(s.points[i] + "," + s.points[i + 1]);
+      g.append(el("polygon", Object.assign({ points: points.join(" "), fill: s.fill }, strokeAttrs(s))));
+    } else if (s.kind === "ellipse") {
+      g.append(el("ellipse", Object.assign({ cx: s.cx, cy: s.cy, rx: s.rx, ry: s.ry, fill: s.fill }, strokeAttrs(s))));
+    } else if (s.kind === "arc") {
+      const d = arcPath(s);
+      if (d) g.append(el("path", Object.assign({ d: d, fill: s.fill }, strokeAttrs(s))));
+    } else if (s.kind === "line") {
+      buildLine(s, g);
+    } else if (s.kind === "text") {
+      buildText(s, g);
+    } else if (s.kind === "image") {
+      const size = imageSizes[s.img], src = images[s.img];
+      if (size && src) {
+        g.append(el("image", { href: src, x: s.x - size[0] / 2, y: s.y - size[1] / 2, width: size[0], height: size[1] }));
+      }
+    }
+    return g;
+  }
+
+  // Moves a picture that is already on the canvas, so sprites do not flicker while they are animated.
+  function updateImage(g, s) {
+    const picture = g.firstChild, size = imageSizes[s.img], src = scene.images[s.img];
+    if (!picture || !size || !src) return false;
+    if (picture.getAttribute("href") !== src) picture.setAttribute("href", src);
+    const place = { x: s.x - size[0] / 2, y: s.y - size[1] / 2, width: size[0], height: size[1] };
+    for (const key in place) picture.setAttribute(key, place[key]);
+    g.setAttribute("transform", transformOf(s));
+    if (s.visible) g.removeAttribute("display"); else g.setAttribute("display", "none");
+    return true;
+  }
+
+  function loadImage(id, src) {
+    if (!imageLoads[id]) {
+      imageLoads[id] = new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          imageSizes[id] = [img.naturalWidth || 150, img.naturalHeight || 150];
+          for (const board of boards.values()) {
+            for (const s of board.shapes.values()) if (s.kind === "image" && s.img == id) draw(board, s);
+          }
+          resolve();
+        };
+        img.onerror = () => resolve();
+        img.src = src;
+      });
+    }
+    return imageLoads[id];
+  }
+
+  function draw(board, s) {
+    const old = board.nodes.get(s.id);
+    if (old && s.kind === "image" && updateImage(old, s)) return;
+    const node = build(s, scene.images);
+    if (old) {
+      old.replaceWith(node);
+    } else {
+      // Shapes stay in the order they were made, like layers.
+      let before = null;
+      if (s.id < board.topId) {
+        for (const [id, other] of board.nodes) if (id > s.id && (!before || id < Number(before.dataset.id))) before = other;
+      }
+      board.topId = Math.max(board.topId, s.id);
+      board.layer.insertBefore(node, before);
+    }
+    board.nodes.set(s.id, node);
+  }
+
+  function putShape(canvasId, s) {
+    const board = boards.get(canvasId);
+    if (!board) return;
+    board.shapes.set(s.id, s);
+    shapeBoards.set(s.id, board);
+    draw(board, s);
+  }
+
+  function eraseShape(id) {
+    const board = shapeBoards.get(id);
+    if (!board) return;
+    const node = board.nodes.get(id);
+    if (node) node.remove();
+    board.nodes.delete(id);
+    board.shapes.delete(id);
+    shapeBoards.delete(id);
+  }
+
+  // ---------- Widgets ----------
+
+  function make(tag, className, children) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    node.append(...(children || []));
+    return node;
+  }
+
+  const px = (value) => (value === null || value === undefined ? "" : value + "px");
+
+  // Picks dark or light text, whichever is easier to read on a background color.
+  const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const inks = {};
+  function ink(color) {
+    if (!inks[color]) {
+      probe.fillStyle = "#fff";
+      probe.fillRect(0, 0, 1, 1);
+      probe.fillStyle = color;
+      probe.fillRect(0, 0, 1, 1);
+      const [r, g, b] = [...probe.getImageData(0, 0, 1, 1).data].map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      inks[color] = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.22 ? "#1d2733" : "#ffffff";
+    }
+    return inks[color];
+  }
+
+  // Shows an optional picture and text inside a Label or Button.
+  function face(item, w) {
+    if (w.image !== null) {
+      if (!item.img) { item.img = make("img"); item.img.alt = ""; item.node.prepend(item.img); }
+      const src = scene.images[w.image];
+      if (item.img.src !== src) item.img.src = src;
+      item.img.alt = w.text ? "" : "picture";
+      item.img.style.width = px(w.width);
+      item.img.style.height = px(w.height);
+    } else if (item.img) {
+      item.img.remove();
+      item.img = null;
+    }
+    item.words.textContent = w.text;
+  }
+
+  function options(select, w) {
+    const nodes = w.options.map((text, i) => new Option(text, i));
+    if (w.placeholder !== undefined) {
+      const first = new Option(w.placeholder, -1);
+      first.hidden = first.disabled = true;
+      nodes.unshift(first);
+    }
+    select.replaceChildren(...nodes);
+    select.value = String(w.value);
+  }
+
+  const use = (item, value, coalesce, e) => {
+    const ev = e ? { x: Math.round(e.offsetX || 0), y: Math.round(e.offsetY || 0), x_root: Math.round(e.screenX || 0), y_root: Math.round(e.screenY || 0) } : {};
+    send({ type: "use", target: item.data.id, rev: item.rev, value: value, event: ev, coalesce: coalesce });
+  };
+  // After a mouse click the keyboard goes back to the app, so the space bar and arrow keys can control a game.
+  let usingMouse = false;
+  const letGo = (node) => { if (usingMouse) node.blur(); };
+
+  // For each kind of widget: how to make it, and how to show new values from Python.
+  // "value" only runs when Python changed the value, so it never erases what is being typed.
+  const KINDS = {
+    label: {
+      make(item) { item.words = make("span"); return make("div", "label", [item.words]); },
+      update(item, w) {
+        face(item, w);
+        item.node.classList.toggle("filled", w.style.background !== null || w.style.borderWidth > 0);
+      },
+    },
+    button: {
+      make(item) {
+        item.words = make("span");
+        const node = make("button", "button", [item.words]);
+        node.type = "button";
+        node.addEventListener("click", (e) => { use(item, null, false, e); if (e.detail) node.blur(); });
+        return node;
+      },
+      update(item, w) {
+        face(item, w);
+        item.node.classList.toggle("picture", w.image !== null);
+      },
+    },
+    textbox: {
+      make(item) {
+        const node = make("input", "field");
+        node.autocomplete = "off";
+        node.addEventListener("input", () => use(item, node.value, true));
+        return node;
+      },
+      update(item, w) { item.node.type = w.password ? "password" : "text"; item.node.placeholder = w.placeholder; },
+      value(item, w) { if (item.node.value !== w.value) item.node.value = w.value; },
+    },
+    textarea: {
+      make(item) {
+        const node = make("textarea", "field");
+        node.addEventListener("input", () => use(item, node.value, true));
+        return node;
+      },
+      update(item, w) { item.node.placeholder = w.placeholder; },
+      value(item, w) {
+        if (item.node.value === w.value) return;
+        const atEnd = item.node.scrollTop + item.node.clientHeight >= item.node.scrollHeight - 4;
+        item.node.value = w.value;
+        if (atEnd) item.node.scrollTop = item.node.scrollHeight;
+      },
+    },
+    checkbox: {
+      make(item) {
+        item.input = make("input");
+        item.input.type = "checkbox";
+        item.words = make("span");
+        item.input.addEventListener("change", () => { use(item, item.input.checked, false); letGo(item.input); });
+        return make("label", "choice", [item.input, item.words]);
+      },
+      update(item, w) { item.words.textContent = w.text; },
+      value(item, w) { item.input.checked = w.value; },
+    },
+    radios: {
+      make() { const node = make("div", "radios"); node.setAttribute("role", "radiogroup"); return node; },
+      value(item, w) {
+        item.node.replaceChildren(...w.options.map((text, i) => {
+          const input = make("input");
+          input.type = "radio";
+          input.name = "radios-" + w.id;
+          input.checked = i === w.value;
+          input.addEventListener("change", () => { use(item, i, false); letGo(input); });
+          return make("label", "choice", [input, make("span", "", [text])]);
+        }));
+      },
+    },
+    dropdown: {
+      make(item) {
+        const node = make("select", "field dropdown");
+        node.addEventListener("change", () => { use(item, Number(node.value), false); letGo(node); });
+        return node;
+      },
+      value(item, w) { options(item.node, w); },
+    },
+    listbox: {
+      make(item) {
+        const node = make("select", "field list");
+        node.size = 8;
+        node.addEventListener("change", () => { use(item, node.selectedIndex, false); letGo(node); });
+        return node;
+      },
+      value(item, w) {
+        const top = item.node.scrollTop, longer = w.options.length > item.node.length && item.node.length > 0;
+        options(item.node, w);
+        item.node.selectedIndex = w.value;
+        item.node.scrollTop = longer && w.value < 0 ? item.node.scrollHeight : top;
+      },
+    },
+    slider: {
+      make(item) {
+        item.input = make("input");
+        item.input.type = "range";
+        item.output = make("output");
+        item.input.addEventListener("input", () => { item.output.textContent = item.input.value; use(item, Number(item.input.value), true); });
+        item.input.addEventListener("change", () => letGo(item.input));
+        return make("div", "slider", [item.input, item.output]);
+      },
+      update(item, w) {
+        item.node.classList.toggle("vertical", w.vertical);
+        item.output.hidden = !w.showValue;
+      },
+      value(item, w) {
+        Object.assign(item.input, { min: w.start, max: w.end, step: w.step });
+        item.input.value = w.value;
+        item.output.textContent = w.value;
+      },
+    },
+    frame: {
+      make(item) { const node = make("div", "box"); boxes.set(item.data.id, { node: node, grid: null, settings: item.data }); return node; },
+      update(item, w) { setBox(boxes.get(w.id), w); for (const box of boxes.values()) arrange(box); },
+    },
+    canvas: {
+      make(item) {
+        const node = el("svg", { class: "canvas", role: "img" });
+        const background = el("rect", { x: 0, y: 0 }), layer = el("g", {});
+        node.append(background, layer);
+        boards.set(item.data.id, { node, background, layer, shapes: new Map(), nodes: new Map(), topId: 0 });
+        return node;
+      },
+      update(item, w) {
+        const board = boards.get(w.id);
+        board.width = w.width;
+        board.height = w.height;
+        item.node.setAttribute("viewBox", `0 0 ${w.width} ${w.height}`);
+        board.background.setAttribute("width", w.width);
+        board.background.setAttribute("height", w.height);
+        board.background.setAttribute("fill", w.color);
+        for (const shape of w.shapes || []) putShape(w.id, shape);
+      },
+    },
+  };
+
+  function putWidget(w) {
+    let item = widgets.get(w.id);
+    if (!item) {
+      item = { data: w, rev: null };
+      item.node = KINDS[w.kind].make(item);
+      item.node.dataset.widget = w.id;
+      widgets.set(w.id, item);
+    }
+    item.data = w;
+    if (KINDS[w.kind].update) KINDS[w.kind].update(item, w);
+    if (item.rev !== w.rev) {
+      item.rev = w.rev;
+      if (KINDS[w.kind].value) KINDS[w.kind].value(item, w);
+    }
+    for (const control of [item.node, ...item.node.querySelectorAll(":scope > input, :scope > label > input")]) {
+      if ("disabled" in control) control.disabled = !w.enabled;
+    }
+    item.node.classList.toggle("off", !w.visible);
+    dress(item, w);
+    place(item, w);
+  }
+
+  function dress(item, w) {
+    const s = item.node.style, look = w.style;
+    s.color = look.color || (look.background ? ink(look.background) : "");
+    s.background = look.background || "";
+    s.fontFamily = look.font ? `"${look.font.replace(/["\\]/g, "")}", system-ui, sans-serif` : "";
+    s.fontSize = look.size === null ? "" : look.size + "pt";
+    s.fontWeight = look.bold ? "bold" : "";
+    s.fontStyle = look.italic ? "italic" : "";
+    s.textDecoration = look.underline ? "underline" : "";
+    s.border = look.borderWidth > 0 ? `${look.borderWidth}px solid ${look.borderColor}` : "";
+    if (w.kind === "canvas" && look.borderWidth > 0) s.boxSizing = "content-box";
+  }
+
+  function removeWidget(id) {
+    const item = widgets.get(id);
+    if (!item) return;
+    const board = boards.get(id);
+    if (board) for (const shape of [...board.shapes.keys()]) eraseShape(shape);
+    boards.delete(id);
+    boxes.delete(id);
+    widgets.delete(id);
+    const box = item.box;
+    item.node.remove();
+    if (box) arrange(box);
+  }
+
+  // ---------- Layout ----------
+  // The app and every frame stack their widgets from top to bottom.  Widgets with a row and column
+  // share one grid, which sits in the stack where its first widget was made.
+
+  const SIDES = { left: "start", center: "center", right: "end", stretch: "stretch" };
+
+  // Widgets show in the order they were made.  Java's frame.add() sends a new order.
+  const orderOf = (w) => (w.order === undefined ? w.id : w.order);
+
+  function insertInOrder(parent, node, order) {
+    node.dataset.order = order;
+    let before = null;
+    for (const child of parent.children) {
+      if (child !== node && Number(child.dataset.order) > order) { before = child; break; }
+    }
+    if (node.parentNode !== parent || node.nextElementSibling !== before) parent.insertBefore(node, before);
+  }
+
+  function place(item, w) {
+    const box = boxes.get(w.parent), last = item.box;
+    if (!box) return;
+    item.box = box;
+    if (w.row === null) {
+      insertInOrder(box.node, item.node, orderOf(w));
+    } else {
+      if (!box.grid) { box.grid = make("div", "grid"); insertInOrder(box.node, box.grid, orderOf(w)); }
+      insertInOrder(box.grid, item.node, orderOf(w));
+    }
+    if (last && last !== box) arrange(last);
+    arrange(box);
+  }
+
+  function setBox(box, settings) {
+    box.settings = settings;
+    box.node.style.gap = px(settings.spacing);
+    box.node.style.padding = px(settings.padding);
+    arrange(box);
+  }
+
+  // Widgets line up the way their frame does, or else the way the frame around it does.
+  function sideOf(box) {
+    const settings = box.settings;
+    if (settings.parent === undefined || (settings.align && settings.align !== "stretch")) return settings.align;
+    return sideOf(boxes.get(settings.parent));
+  }
+
+  function arrange(box) {
+    const settings = box.settings, side = sideOf(box), grow = new Set();
+    let last = 0;
+    const each = (parent) => [...parent.children].filter((n) => n.dataset.widget).map((n) => widgets.get(Number(n.dataset.widget))).filter(Boolean);
+    const members = box.grid ? each(box.grid) : [];
+    for (const item of each(box.node).concat(members)) {
+      const w = item.data, s = item.node.style, inGrid = w.row !== null, align = w.align || side;
+      s.justifySelf = inGrid ? SIDES[align] : "";
+      s.alignSelf = inGrid ? (w.kind === "frame" ? "start" : "") : SIDES[align];
+      s.gridArea = inGrid ? `${w.row + 1} / ${w.column + 1} / span ${w.rowSpan} / span ${w.columnSpan}` : "";
+      s.textAlign = w.kind === "label" ? (align === "stretch" ? (side === "stretch" ? "left" : side) : align) : "";
+      const picture = w.image !== undefined && w.image !== null;
+      s.width = w.kind === "label" && picture ? "" : px(picture ? null : w.width) || (align === "stretch" ? "100%" : "");
+      s.height = w.kind === "canvas" || picture ? "" : px(w.height);
+      if (inGrid) {
+        last = Math.max(last, w.column + w.columnSpan);
+        if (align === "stretch" && w.columnSpan === 1 && w.visible) grow.add(w.column);
+      }
+    }
+    if (!box.grid) return;
+    if (!members.length) { box.grid.remove(); box.grid = null; return; }
+    insertInOrder(box.node, box.grid, Math.min(...members.map((item) => orderOf(item.data))));
+    const s = box.grid.style;
+    s.gap = px(settings.spacing);
+    s.gridTemplateColumns = Array.from({ length: last }, (_, i) => (grow.has(i) ? "minmax(0, 1fr)" : "auto")).join(" ");
+    s.alignSelf = grow.size ? "stretch" : SIDES[side];
+  }
+
+  function setApp(app) {
+    scene.app = app;
+    scene.events = app.events;
+    document.title = app.title;
+    document.body.style.background = app.background;
+    document.body.style.color = ink(app.background);
+    setBox(boxes.get(APP), app);
+  }
+
+  function setScene(s) {
+    scene = { run: s.run, images: s.images, events: [], app: s.app };
+    for (const map of [boxes, widgets, boards, shapeBoards]) map.clear();
+    for (const token of [...dialogs.keys()]) closeDialog(token);
+    held.clear();
+    hover = [];
+    press = null;
+    $("app").replaceChildren();
+    boxes.set(APP, { node: $("app"), grid: null, settings: s.app });
+    for (const id in scene.images) loadImage(id, scene.images[id]);
+    setApp(s.app);
+    // Java programs can make a widget before the frame it goes in, so frames are found first.
+    let waiting = s.widgets, ready;
+    do {
+      ready = waiting.filter((w) => boxes.has(w.parent));
+      waiting = waiting.filter((w) => !boxes.has(w.parent));
+      ready.forEach(putWidget);
+    } while (ready.length);
+  }
+
+  function handle(msg) {
+    if (msg.type === "scene") setScene(msg.scene);
+    else if (msg.type === "app") setApp(msg.app);
+    else if (msg.type === "widget") putWidget(msg.widget);
+    else if (msg.type === "remove") removeWidget(msg.id);
+    else if (msg.type === "shape") putShape(msg.canvas, msg.shape);
+    else if (msg.type === "erase") eraseShape(msg.id);
+    else if (msg.type === "image") { scene.images[msg.id] = msg.src; loadImage(msg.id, msg.src); }
+    else if (msg.type === "focus") focusWidget(msg.id);
+    else if (msg.type === "dialog") openDialog(msg);
+    else if (msg.type === "dialogDone") closeDialog(msg.token);
+    else if (msg.type === "download") download(msg);
+    else if (msg.type === "save") toPNG(msg).then((data) => post("/save", { token: msg.token, data: data }));
+  }
+
+  function focusWidget(id) {
+    const item = widgets.get(id);
+    if (item) (item.input || item.node.querySelector("input") || item.node).focus();
+  }
+
+  // ---------- Dialogs and files ----------
+
+  function closeDialog(token) {
+    const node = dialogs.get(token);
+    if (node) { dialogs.delete(token); node.close(); node.remove(); }
+  }
+
+  function openDialog(msg) {
+    if (dialogs.has(msg.token)) return;
+    releaseKeys();
+    const node = make("dialog", msg.style), form = make("form");
+    const text = make("p", "", [msg.text]);
+    text.id = "dialog-text-" + msg.token;
+    node.setAttribute("aria-describedby", text.id);
+    if (msg.title) form.append(make("h2", "", [msg.title]));
+    form.append(text);
+    const problem = make("div", "problem");
+    problem.setAttribute("role", "alert");
+    let input = null;
+    if (msg.input) {
+      input = make("input", "field");
+      input.setAttribute("aria-labelledby", text.id);
+      if (msg.input === "file") { input.type = "file"; input.accept = msg.accept; }
+      else { input.value = msg.value; input.autocomplete = "off"; }
+      input.addEventListener("input", () => { problem.textContent = ""; });
+      form.append(input, problem);
+    }
+    const answer = (value) => { post("/answer", { run: scene.run, token: msg.token, answer: value }).catch(() => {}); closeDialog(msg.token); };
+
+    // Sends the first button's answer once what was typed makes sense.
+    async function accept() {
+      if (!input) return answer({ button: msg.buttons[0] });
+      if (msg.input === "file") {
+        const file = input.files[0];
+        if (!file) { problem.textContent = "Please choose a file."; return; }
+        const data = await blobToDataURL(file);
+        return answer({ button: msg.buttons[0], name: file.name, data: data.slice(data.indexOf(",") + 1) });
+      }
+      const typed = input.value.trim(), number = Number(typed);
+      if (msg.input === "integer" && !/^[+-]?\d+$/.test(typed)) problem.textContent = "Please type a whole number.";
+      else if (msg.input === "float" && !/^[+-]?(\d+\.?\d*|\.\d+)$/.test(typed)) problem.textContent = "Please type a number.";
+      else if (msg.input !== "text" && msg.min !== null && number < msg.min) problem.textContent = `Please type a number that is ${msg.min} or more.`;
+      else if (msg.input !== "text" && msg.max !== null && number > msg.max) problem.textContent = `Please type a number that is ${msg.max} or less.`;
+      else return answer({ button: msg.buttons[0], value: msg.input === "text" ? input.value : typed });
+      input.focus();
+    }
+
+    const buttons = make("div", "buttons", msg.buttons.map((label, i) => {
+      const button = make("button", i ? "button second" : "button", [label]);
+      button.type = i ? "button" : "submit";
+      if (i) button.addEventListener("click", () => answer({ button: label }));
+      return button;
+    }));
+    form.append(buttons);
+    form.addEventListener("submit", (e) => { e.preventDefault(); accept(); });
+    node.addEventListener("cancel", (e) => { e.preventDefault(); answer({ button: null }); });
+    node.append(form);
+    document.body.append(node);
+    dialogs.set(msg.token, node);
+    node.showModal();
+    (input || buttons.firstChild).focus();
+    if (input && msg.input !== "file") input.select();
+  }
+
+  function download(msg) {
+    const bytes = Uint8Array.from(atob(msg.data), (c) => c.charCodeAt(0));
+    const link = make("a");
+    link.download = msg.name;
+    link.href = URL.createObjectURL(new Blob([bytes]));
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  }
+
+  // ---------- Talking to your program ----------
+
+  function post(path, body) {
+    return fetch(CFG.server + path, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body) });
+  }
+
+  const outbox = [];
+  let sending = false;
+
+  function send(item) {
+    if (!live) return;
+    // Only the newest mouse movement or typing matters if the program is still busy.
+    for (let i = outbox.length - 1; item.coalesce && i >= 0 && outbox[i].coalesce; i--) {
+      const old = outbox[i];
+      if (old.type === item.type && old.target === item.target && old.index === item.index) { outbox.splice(i, 1); break; }
+    }
+    outbox.push(item);
+    pump();
+  }
+
+  async function pump() {
+    if (sending) return;
+    sending = true;
+    while (outbox.length) {
+      const items = outbox.splice(0);
+      try {
+        await post("/send", { run: scene.run, items: items });
+      } catch (err) { /* The program stopped; the page will say so. */ }
+    }
+    sending = false;
+  }
+
+  function setLive(on) {
+    live = on;
+    $("offline").hidden = on;
+  }
+
+  function connect() {
+    if (CFG.server === null || !window.EventSource) { setLive(false); return; }
+    const source = new EventSource(CFG.server + "/events");
+    source.onopen = () => setLive(true);
+    source.onerror = () => {
+      setLive(false);
+      if (source.readyState === EventSource.CLOSED) setTimeout(connect, 1000);
+    };
+    source.onmessage = (m) => { for (const msg of JSON.parse(m.data)) handle(msg); };
+  }
+
+  // ---------- Events ----------
+  // An event happens to a shape, then its canvas, then any frames around it, then the whole app.
+
+  const BUTTON_MASK = { 1: 1, 2: 4, 3: 2 };
+  let hover = [], press = null, lastMouse = { clientX: 0, clientY: 0, screenX: 0, screenY: 0 };
+  const clicks = { count: 0, time: 0, x: 0, y: 0, num: 0 };
+  const held = new Map();   // keys that are down now
+
+  function bindings(id) {
+    if (id === APP) return scene.events;
+    const board = shapeBoards.get(id);
+    if (board) return board.shapes.get(id).events;
+    const item = widgets.get(id);
+    return item ? item.data.events : [];
+  }
+
+  function chainFrom(node) {
+    const chain = [];
+    if (!node || !node.closest || node.closest("dialog")) return chain;
+    const shape = node.closest("[data-id]");
+    if (shape) chain.push(Number(shape.dataset.id));
+    for (let w = node.closest("[data-widget]"); w; w = w.parentElement.closest("[data-widget]")) chain.push(Number(w.dataset.widget));
+    chain.push(APP);
+    return chain;
+  }
+
+  function pointOn(id, e) {
+    if (id === APP) return { x: Math.round(e.clientX), y: Math.round(e.clientY) };
+    const board = shapeBoards.get(id) || boards.get(id);
+    if (board) {
+      const matrix = board.layer.getScreenCTM();
+      if (!matrix) return { x: 0, y: 0 };
+      const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
+      return { x: Math.round(p.x), y: Math.round(p.y) };
+    }
+    const item = widgets.get(id);
+    if (!item) return { x: 0, y: 0 };
+    const edge = item.node.getBoundingClientRect();
+    return { x: Math.round(e.clientX - edge.left), y: Math.round(e.clientY - edge.top) };
+  }
+
+  function modsOk(spec, e) {
+    return spec.m.every((m) => ({ Shift: e.shiftKey, Control: e.ctrlKey, Alt: e.altKey, Meta: e.metaKey })[m]);
+  }
+
+  function fire(targets, test, mouse, extra, coalesce) {
+    let count = 0;
+    for (const target of targets) {
+      bindings(target).forEach((spec, index) => {
+        if (!test(spec)) return;
+        const ev = Object.assign(pointOn(target, mouse), { x_root: Math.round(mouse.screenX), y_root: Math.round(mouse.screenY) }, extra);
+        send({ type: "event", target, index, event: ev, coalesce });
+        count++;
+      });
+    }
+    return count;
+  }
+
+  function updateHover(e, node) {
+    const chain = chainFrom(node), old = hover;
+    hover = chain;
+    fire(old.filter((id) => !chain.includes(id)), (s) => s.t === "leave", e);
+    fire(chain.filter((id) => !old.includes(id)), (s) => s.t === "enter", e);
+  }
+
+  document.addEventListener("pointerdown", (e) => {
+    usingMouse = true;
+    const chain = chainFrom(e.target);
+    if (!chain.length) return;
+    const board = e.target.closest(".canvas");
+    if (board) board.setPointerCapture(e.pointerId);
+    const num = e.button + 1, now = performance.now();
+    const again = num === clicks.num && now - clicks.time < 400 && Math.abs(e.clientX - clicks.x) < 5 && Math.abs(e.clientY - clicks.y) < 5;
+    Object.assign(clicks, { count: again ? clicks.count + 1 : 1, time: now, x: e.clientX, y: e.clientY, num: num });
+    press = chain;
+    const buttonOk = (s) => (s.b === 0 || s.b === num) && modsOk(s, e);
+    for (const target of chain) {
+      // A double click runs the "<Double-Button-1>" handler instead of "<Button-1>" when there is one.
+      const list = bindings(target);
+      let kind = "down";
+      if (clicks.count >= 3 && list.some((s) => s.t === "triple" && buttonOk(s))) kind = "triple";
+      else if (clicks.count >= 2 && list.some((s) => s.t === "double" && buttonOk(s))) kind = "double";
+      fire([target], (s) => s.t === kind && buttonOk(s), e, { num: num });
+    }
+  });
+
+  document.addEventListener("pointermove", (e) => {
+    lastMouse = { clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY };
+    if (!press) updateHover(e, e.target);
+    fire(press || hover, (s) => s.t === "move" && (!s.drag || (e.buttons & BUTTON_MASK[s.drag])) && modsOk(s, e), e, {}, true);
+  });
+
+  document.addEventListener("pointerup", (e) => {
+    if (!press) return;
+    const num = e.button + 1;
+    fire(press, (s) => s.t === "up" && (s.b === 0 || s.b === num) && modsOk(s, e), e, { num: num });
+    press = null;
+    updateHover(e, document.elementFromPoint(e.clientX, e.clientY));
+  });
+
+  document.addEventListener("pointercancel", () => { press = null; });
+  document.documentElement.addEventListener("pointerleave", (e) => { if (!press) updateHover(e, null); });
+
+  document.addEventListener("wheel", (e) => {
+    const count = fire(chainFrom(e.target), (s) => s.t === "wheel" && modsOk(s, e), e, { delta: Math.round(-e.deltaY) });
+    if (count) e.preventDefault();
+  }, { passive: false });
+
+  document.addEventListener("contextmenu", (e) => {
+    const listening = (id) => bindings(id).some((s) => s.b === 3 || s.drag === 3);
+    if (e.target.closest(".canvas") || chainFrom(e.target).some(listening)) e.preventDefault();
+  });
+
+  function keysym(e) {
+    if (CFG.keys[e.key]) return CFG.keys[e.key];
+    if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return e.key + (e.code.endsWith("Right") ? "_R" : "_L");
+    if (e.key.length === 1) return CFG.chars[e.key] || e.key;
+    return e.key;
+  }
+
+  function keyChar(e) {
+    if (e.key.length === 1) return e.key;
+    return { Enter: "\r", Tab: "\t", Backspace: "\b", Escape: "\x1b" }[e.key] || "";
+  }
+
+  // Canvases and shapes hear every key, except while someone is typing in a widget.
+  function fireKey(kind, key, e, typing) {
+    const targets = [];
+    if (!typing) {
+      for (const [id, board] of boards) {
+        for (const [shapeId, s] of board.shapes) if (s.events.some((spec) => spec.t === kind)) targets.push(shapeId);
+        targets.push(id);
+      }
+    }
+    for (const id of chainFrom(document.activeElement)) if (id !== APP && !targets.includes(id)) targets.push(id);
+    targets.push(APP);
+    let count = 0, special = false;
+    for (const target of targets) {
+      // Like Tkinter, a handler for a specific key wins over a handler for every key.
+      const exact = (s) => s.t === kind && s.k === key.keysym && modsOk(s, e);
+      const any = (s) => s.t === kind && s.k === null && modsOk(s, e);
+      const found = bindings(target).some(exact);
+      special = special || found;
+      count += fire([target], found ? exact : any, lastMouse, key);
+    }
+    return { count, special };
+  }
+
+  window.addEventListener("keydown", (e) => {
+    usingMouse = false;
+    if (dialogs.size || e.isComposing || !e.key) return;
+    const typing = Boolean(e.target.closest && e.target.closest("input, textarea, select"));
+    const key = { char: keyChar(e), keysym: keysym(e), keycode: e.keyCode };
+    if (!typing) held.set(e.code, key);
+    const { count, special } = fireKey("keydown", key, e, typing);
+    const onButton = e.target.closest && e.target.closest("button") && (e.key === "Enter" || e.key === " ");
+    if (count && !typing && !onButton && !e.ctrlKey && !e.metaKey && !/^F\d+$/.test(e.key) && (e.key !== "Tab" || special)) e.preventDefault();
+  });
+
+  window.addEventListener("keyup", (e) => {
+    if (dialogs.size || !e.key) return;
+    const key = held.get(e.code), typing = !key && Boolean(e.target.closest && e.target.closest("input, textarea, select"));
+    held.delete(e.code);
+    fireKey("keyup", key || { char: keyChar(e), keysym: keysym(e), keycode: e.keyCode }, e, typing);
+  });
+
+  // If the page stops listening while a key is down, let the program know the key is no longer held.
+  function releaseKeys() {
+    for (const key of held.values()) fireKey("keyup", key, {}, false);
+    held.clear();
+  }
+
+  document.addEventListener("focusin", (e) => fire(chainFrom(e.target).filter((id) => id !== APP), (s) => s.t === "focusin", lastMouse));
+  document.addEventListener("focusout", (e) => fire(chainFrom(e.target).filter((id) => id !== APP), (s) => s.t === "focusout", lastMouse));
+  window.addEventListener("focus", () => fire([...boards.keys(), APP], (s) => s.t === "focusin", lastMouse));
+  window.addEventListener("blur", () => { releaseKeys(); fire([...boards.keys(), APP], (s) => s.t === "focusout", lastMouse); });
+
+  // ---------- Saving a canvas as a picture ----------
+
+  function blobToDataURL(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function fetchDataURL(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(response.status);
+    return blobToDataURL(await response.blob());
+  }
+
+  // A saved picture can only include internet images that are copied into it first.
+  async function inlineImage(id, src) {
+    if (src.startsWith("data:")) return src;
+    try { return await fetchDataURL(src); } catch (err) { /* The site does not share the image with pages. */ }
+    if (live) {
+      try { return await fetchDataURL(CFG.server + "/image?id=" + id); } catch (err) { /* Python could not get it either. */ }
+    }
+    return null;
+  }
+
+  async function toPNG(s) {
+    const images = {};
+    const missing = [];
+    await Promise.all(Object.keys(scene.images).map(async (id) => {
+      if (!s.shapes.some((shape) => shape.kind === "image" && shape.img == id)) return;
+      await loadImage(id, scene.images[id]);
+      images[id] = await inlineImage(id, scene.images[id]);
+      if (!images[id]) missing.push(scene.images[id]);
+    }));
+    if (missing.length) console.warn("Easy App could not include these images in the saved picture:", missing);
+    const svg = el("svg", { width: s.width, height: s.height, viewBox: `0 0 ${s.width} ${s.height}` });
+    svg.append(el("rect", { width: s.width, height: s.height, fill: s.color }));
+    for (const shape of s.shapes) svg.append(build(shape, images));
+    const img = new Image();
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = s.width;
+    canvas.height = s.height;
+    canvas.getContext("2d").drawImage(img, 0, 0);
+    return canvas.toDataURL("image/png");
+  }
+
+  setScene(DATA.scene);
+  connect();
+})();
+</script>
+</body>
+</html>
