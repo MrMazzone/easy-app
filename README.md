@@ -115,8 +115,10 @@ The web page that shows the app is ```page/page.html```. Both ```easy_app.py``` 
 Easy App is free and open source. If it helps you or your students, you can [buy me a coffee](https://www.buymeacoffee.com/JoeMazzone) ☕
 
 # About the Project
-Easy App was created by [Joe Mazzone](https://www.linkedin.com/in/joe-mazzone/), Computer and Software Engineering instructor at William M. Davies, Jr. Career and Technical High School in Lincoln, Rhode Island.
+Easy App was created by [Joe Mazzone](https://www.linkedin.com/in/joe-mazzone/), professor at University of Rhode Island. Joe first built Easy App while working as Computer and Software Engineering instructor at William M. Davies, Jr. Career and Technical High School in Lincoln, Rhode Island.
 
 Looking for a simple way to start drawing with code?  Check out the Easy Draw project: https://easy-draw.joemazzone.net/
 
 For more information about Davies Career and Technical High School, visit https://www.daviestech.org/
+
+For more information about Computer Science at University of Rhode Island, visit https://web.uri.edu/cs/

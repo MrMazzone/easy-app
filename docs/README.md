@@ -44,12 +44,14 @@ Visit the GitHub page to file an issue or contribute to the project! The Python 
 
 ## About the Project
 
-Easy App was created by [Joe Mazzone](https://www.linkedin.com/in/joe-mazzone/), Computer and Software Engineering instructor at William M. Davies, Jr. Career and Technical High School in Lincoln, Rhode Island.
+Easy App was created by [Joe Mazzone](https://www.linkedin.com/in/joe-mazzone/), professor at University of Rhode Island. Joe first built Easy App while working as Computer and Software Engineering instructor at William M. Davies, Jr. Career and Technical High School in Lincoln, Rhode Island.
 
 The project was created to introduce Davies' students to GUI development early in an introductory Python course. Then, I thought it would be great to use in AP Computer Science A (Java)! GUIs are how students interact with software. Let's get them to build GUIs earlier and generate more interest in Computer Science and programming!
 
 Looking for an easy way to create simple drawings with Python or Java? Check out the Easy Draw project: <https://easy-draw.joemazzone.net/>
 
 For more information about Davies Career and Technical High School, visit <https://www.daviestech.org/>
+
+For more information about Computer Science at University of Rhode Island, visit <https://web.uri.edu/cs/>
 
 Like what Joe created? ☕ Buy him a coffee: <https://www.buymeacoffee.com/JoeMazzone>
