@@ -1,8 +1,8 @@
 # Setup and Install
 
-Easy App is not on PyPI just yet, so you cannot `pip` install it. To use it you will need the `easy_app.py` file which can be found and downloaded from GitHub. Use the **Download raw file** button on this page:
+Easy App is not on PyPI just yet, so you cannot `pip` install it. To use it you will need the `easy_app.py` file which can be found and downloaded from GitHub.
 
-{% embed url="https://github.com/MrMazzone/easy-app/blob/main/easy_app.py" %}
+{% embed url="https://github.com/MrMazzone/easy-app/releases/download/v1.0.0/easy_app.py" %}
 
 ## Easy App File
 

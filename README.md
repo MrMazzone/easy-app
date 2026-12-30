@@ -10,7 +10,7 @@ Easy App lets students build full apps and games with Python (or Java). It has b
 
 It's easy!  Just download ```easy_app.py``` and include it in your project directory.
 
-[Download!](https://github.com/MrMazzone/easy-app/blob/main/easy_app.py) (use the "Download raw file" button)
+[Download!](https://github.com/MrMazzone/easy-app/releases/download/v1.0.0/easy_app.py)
 
 Currently, the module is not on PyPI so it is not pip installable. Thus, you must download the ```easy_app.py``` file.
 
@@ -69,7 +69,7 @@ The reference pages are in the [docs](docs/README.md) folder.
 
 # Java Version
 
-```EasyApp.java``` does the same thing for Java (Java 17 or newer). [Download it](https://github.com/MrMazzone/easy-app/blob/main/EasyApp.java) and put it in the same folder as your program:
+```EasyApp.java``` does the same thing for Java (Java 17 or newer). [Download it](https://github.com/MrMazzone/easy-app/releases/download/v1.0.0/EasyApp.java) and put it in the same folder as your program:
 
 ```java
 public class Main {

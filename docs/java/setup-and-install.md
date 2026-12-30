@@ -1,8 +1,8 @@
 # Setup and Install
 
-The Java version of Easy App is a single file, `EasyApp.java`, which can be found and downloaded from GitHub. Use the **Download raw file** button on this page:
+The Java version of Easy App is a single file, `EasyApp.java`, which can be found and downloaded from GitHub.
 
-{% embed url="https://github.com/MrMazzone/easy-app/blob/main/EasyApp.java" %}
+{% embed url="https://github.com/MrMazzone/easy-app/releases/download/v1.0.0/EasyApp.java" %}
 
 ## Easy App File
 
