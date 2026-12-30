@@ -1,5 +1,7 @@
 # About the Project
 
+![](images/easy-app-icon.png)
+
 ## What is Easy App?
 
 Easy App is an easy to use Python and Java module that allows you to create full apps and games. It has widgets like buttons, text boxes, and sliders, and a drawing canvas that works just like [Easy Draw](https://easy-draw.joemazzone.net/).
@@ -43,6 +45,10 @@ Visit the GitHub page to file an issue or contribute to the project! The Python 
 ## About the Project
 
 Easy App was created by [Joe Mazzone](https://www.linkedin.com/in/joe-mazzone/), Computer and Software Engineering instructor at William M. Davies, Jr. Career and Technical High School in Lincoln, Rhode Island.
+
+The project was created to introduce Davies' students to GUI development early in an introductory Python course. Then, I thought it would be great to use in AP Computer Science A (Java)! GUIs are how students interact with software. Let's get them to build GUIs earlier and generate more interest in Computer Science and programming!
+
+Looking for an easy way to create simple drawings with Python or Java? Check out the Easy Draw project: <https://easy-draw.joemazzone.net/>
 
 For more information about Davies Career and Technical High School, visit <https://www.daviestech.org/>
 

@@ -2,7 +2,7 @@
 
 * [About the Project](README.md)
 
-## Python
+## 🐍 Python
 
 * [Setup and Install](python/setup-and-install.md)
 * [Starter Template](python/starter-template.md)
@@ -30,7 +30,7 @@
   * [Dialogs](python/module-reference/dialogs.md)
   * [Files](python/module-reference/files.md)
 
-## Java
+## ☕ Java
 
 * [Setup and Install](java/setup-and-install.md)
 * [Starter Template](java/starter-template.md)
